@@ -1,0 +1,91 @@
+# Human Experience Intelligence Platform Implementation Plan
+
+## Goal Description
+The objective is to design and implement a production-grade backend service that collects real-world user experiences from Reddit regarding deaf people, sign language users, accessibility challenges, and related AI innovations. The platform will:
+1. Ingest posts and comments via the Reddit API (PRAW).
+2. Filter and anonymize the data to remove personally identifiable information (PII).
+3. Process the data using an LLM (OpenAI) to extract structured insights.
+4. Store the processed data and vector embeddings in a vector database (ChromaDB) and a relational database (SQLite for MVP, scalable to PostgreSQL).
+5. Provide RESTful API endpoints via FastAPI to query insights and perform semantic search.
+
+## User Review Required
+> [!IMPORTANT]
+> The data extraction relies on OpenAI's `gpt-4o` or `gpt-4o-mini` for cost-effective structured json output. Please ensure you have an OpenAI API Key.
+> Similarly, Reddit API requires `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, and `REDDIT_USER_AGENT`.
+
+## Proposed Changes
+
+### 1. Overall System Architecture
+```mermaid
+graph TD
+    A[Reddit API] -->|PRAW Ingestion| B(Scraper Service)
+    B --> C{Privacy Filter}
+    C -->|Anonymized Text| D(Data Store - SQLite)
+    C -->|Batches| E[LLM Analysis Service - OpenAI]
+    E -->|Structured JSON Insights| D
+    E -->|Text Chunks| F(Embeddings - ChromaDB)
+    G[FastAPI REST Endpoints] --> D
+    G --> F
+    H[Client/Frontend] --> G
+```
+
+### 2. Folder Structure
+The application will be developed in `d:\Viraj\Scrappper` using the following structure:
+```
+scrappper/
+├── README.md
+├── .env.example
+├── docker-compose.yml
+├── requirements.txt
+└── src/
+    ├── main.py                
+    ├── api/
+    │   └── routes.py
+    ├── core/
+    │   ├── config.py
+    │   └── security.py        
+    ├── database/
+    │   ├── session.py
+    │   └── models.py
+    ├── schemas/
+    │   ├── input.py
+    │   └── insight.py
+    └── services/
+        ├── reddit_ingestion.py
+        ├── ai_analysis.py
+        └── vector_store.py
+```
+
+### 3. Component Breakdown
+
+#### Core & Configuration (`src/core/`)
+- `config.py`: Pydantic settings loading `REDDIT_*`, `OPENAI_API_KEY`, etc.
+- `security.py`: Logic to scrub usernames and PII using regex and basic NLP.
+
+#### Schemas & Database (`src/schemas/`, `src/database/`)
+- `insight.py`: Pydantic definitions for `common_problems`, `emotional_pain_points`, `existing_ai_solutions`, etc., matching the exact JSON schema requested.
+- `models.py`: SQLAlchemy models for `RedditPost`, `ProcessedInsight`.
+- `session.py`: Database connection setup.
+
+#### Services (`src/services/`)
+- `reddit_ingestion.py`: Configurable PRAW Reddit client filtering by keywords (`deaf`, `ASL`, `sign language`, `accessibility`).
+- `ai_analysis.py`: LLM logic utilizing OpenAI structured outputs (function calling) to extract the insights from chunks of Reddit data.
+- `vector_store.py`: ChromaDB integration for semantic search over experiences.
+
+#### API Endpoints (`src/api/routes.py`)
+- `POST /api/v1/ingest`: Trigger a Reddit scrape and processing job for a specific subreddit.
+- `GET /api/v1/insights`: Fetch the aggregated structured JSON insights.
+- `GET /api/v1/search`: Perform a semantic search on the vector DB for specific experiences.
+
+## Verification Plan
+
+### Automated Tests
+- We will write basic unit tests using `pytest` to test the privacy filter and Pydantic schemas.
+- `pytest tests/`
+
+### Manual Verification
+1. Copy the `.env.example` to `.env` and fill in the Reddit and OpenAI credentials.
+2. Run `docker-compose up -d` or `uvicorn src.main:app --reload`.
+3. Hit `POST /api/v1/ingest` with payload `{"subreddit": "deaf", "limit": 10}`. Check the logs for progress, retry handling, and anonymization.
+4. Hit `GET /api/v1/insights` to verify the structured JSON output is generated properly.
+5. Hit `GET /api/v1/search?query=AI translation tools` to verify semantic search returns relevant Reddit experiences.

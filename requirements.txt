@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+praw
+pydantic-settings
+sqlalchemy
+chromadb
+litellm
+python-dotenv
